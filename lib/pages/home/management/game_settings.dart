@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:fml/function/log.dart';
 import 'package:fml/function/config/app_config.dart';
+import 'package:fml/function/java/custom_java_arguments.dart';
 
 import 'dart:io';
 
@@ -49,12 +50,15 @@ class GameSettingsTabState extends State<GameSettingsTab> {
   late final TextEditingController _xmxController;
   late final TextEditingController _widthController;
   late final TextEditingController _heightController;
+  late final TextEditingController _javaArgumentsController;
+  late String _configKey;
   bool _isFullScreen = false;
   String _width = '854';
   String _height = '480';
   String _type = '';
   int memory = 0;
   bool _openingPatch = false;
+  bool _saving = false;
 
   Future<void> _openPatch({String? archivePath}) async {
     if (_openingPatch ||
@@ -85,6 +89,7 @@ class GameSettingsTabState extends State<GameSettingsTab> {
     _xmxController = TextEditingController();
     _widthController = TextEditingController();
     _heightController = TextEditingController();
+    _javaArgumentsController = TextEditingController();
     _getMemory();
     _loadGameConfig();
   }
@@ -94,6 +99,7 @@ class GameSettingsTabState extends State<GameSettingsTab> {
     _xmxController.dispose();
     _widthController.dispose();
     _heightController.dispose();
+    _javaArgumentsController.dispose();
     super.dispose();
   }
 
@@ -115,14 +121,16 @@ class GameSettingsTabState extends State<GameSettingsTab> {
     final prefs = await AppConfig.getInstance();
     final path = (await prefs.getString('SelectedPath')) ?? '';
     final game = (await prefs.getString('SelectedGame')) ?? '';
-    final gameName = '_$game';
-    final cfg = (await prefs.getStringList('Config_$path$gameName')) ?? [];
+    final configKey = 'Config_${path}_$game';
+    final cfg = (await prefs.getStringList(configKey)) ?? [];
     final xmx = cfg.isNotEmpty ? cfg[0] : '';
     final isFullScreen = cfg.length > 1 ? (cfg[1] == '1') : false;
     final width = cfg.length > 2 && cfg[2].isNotEmpty ? cfg[2] : _width;
     final height = cfg.length > 3 && cfg[3].isNotEmpty ? cfg[3] : _height;
     final type = cfg.length > 4 && cfg[4].isNotEmpty ? cfg[4] : _type;
+    if (!mounted) return;
     setState(() {
+      _configKey = configKey;
       _gameConfig
         ..clear()
         ..addAll(cfg);
@@ -131,6 +139,7 @@ class GameSettingsTabState extends State<GameSettingsTab> {
       _widthController.text = width;
       _width = width;
       _heightController.text = height;
+      _javaArgumentsController.text = customJavaArgumentsText(cfg);
       _height = height;
       _type = type;
     });
@@ -138,18 +147,46 @@ class GameSettingsTabState extends State<GameSettingsTab> {
 
   // 保存游戏配置
   Future<void> _saveGameConfig() async {
-    final prefs = await AppConfig.getInstance();
-    final path = (await prefs.getString('SelectedPath')) ?? '';
-    final game = (await prefs.getString('SelectedGame')) ?? '';
-    final gameName = '_$game';
-
-    await prefs.setStringList('Config_$path$gameName', [
-      _xmxController.text,
-      _isFullScreen ? '1' : '0',
-      _widthController.text,
-      _heightController.text,
-      _type,
-    ]);
+    if (_saving) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (_widthController.text.isEmpty || _heightController.text.isEmpty) {
+      messenger.showSnackBar(const SnackBar(content: Text('请填写宽度和高度')));
+      return;
+    }
+    if (_xmxController.text == '0') {
+      messenger.showSnackBar(const SnackBar(content: Text('最大堆内存不能为 0')));
+      return;
+    }
+    final javaArguments = _javaArgumentsController.text;
+    try {
+      parseCustomJavaArguments(javaArguments);
+    } on FormatException catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await AppConfig.instance.setStringList(_configKey, [
+        _xmxController.text,
+        _isFullScreen ? '1' : '0',
+        _widthController.text,
+        _heightController.text,
+        _type,
+        javaArguments,
+      ]);
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(content: Text('配置已保存')));
+      if (ModalRoute.of(context)?.isCurrent ?? true) {
+        Navigator.of(context).pop();
+      }
+    } catch (error) {
+      LogUtil.log('保存游戏配置失败: $error', level: 'ERROR');
+      if (mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('保存游戏配置失败')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   // 显示删除对话框
@@ -290,6 +327,28 @@ class GameSettingsTabState extends State<GameSettingsTab> {
                         horizontal: 16,
                         vertical: 8,
                       ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: TextField(
+                          controller: _javaArgumentsController,
+                          maxLines: 1,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          smartDashesType: SmartDashesType.disabled,
+                          smartQuotesType: SmartQuotesType.disabled,
+                          decoration: const InputDecoration(
+                            labelText: '自定义 Java 参数',
+                            hintText: '用空格分隔参数',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Card(
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
                       child: Column(
                         children: [
                           SwitchListTile(
@@ -401,35 +460,13 @@ class GameSettingsTabState extends State<GameSettingsTab> {
                     children: [
                       FloatingActionButton(
                         heroTag: "save",
-                        onPressed: () {
-                          if (_widthController.text.isEmpty ||
-                              _heightController.text.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('请填写所有字段')),
-                            );
-                            return;
-                          }
-                          if (_xmxController.text == "0") {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('最大堆内存不能为 0')),
-                            );
-                            return;
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('配置已保存')),
-                            );
-                            _saveGameConfig();
-                            Navigator.of(context).pop();
-                          }
-                        },
+                        onPressed: _saving ? null : _saveGameConfig,
                         child: const Icon(Icons.save),
                       ),
                       const SizedBox(height: 16),
                       FloatingActionButton(
                         heroTag: 'delete',
-                        onPressed: () {
-                          _showDeleteDialog();
-                        },
+                        onPressed: _saving ? null : _showDeleteDialog,
                         child: const Icon(Icons.delete),
                       ),
                     ],

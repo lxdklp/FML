@@ -3,6 +3,7 @@ import 'launch_session.dart';
 import 'dart:async';
 import 'dart:io';
 
+import 'package:fml/function/java/custom_java_arguments.dart';
 import 'package:fml/function/java/java_launch_check.dart';
 import 'package:fml/function/config/app_config.dart';
 
@@ -486,6 +487,7 @@ Future<void> fabricLauncher({
       '-javaagent:$gamePath${Platform.pathSeparator}authlib-injector.jar=${accountInfo[2]}',
     '-cp',
     cp,
+    ...parseCustomJavaArguments(customJavaArgumentsText(cfg)),
     'net.fabricmc.loader.impl.launch.knot.KnotClient',
     '--username',
     accountName,

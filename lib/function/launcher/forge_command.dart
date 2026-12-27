@@ -1,4 +1,5 @@
 import '../forge/forge_metadata.dart';
+import '../java/custom_java_arguments.dart';
 
 /// 构造参数数组, 带空格的路径不会经过 shell 解析.
 List<String> buildForgeCommand({
@@ -45,6 +46,7 @@ List<String> buildForgeCommand({
   final game = <String>[];
   final loggingArgument = vanilla['logging']?['client']?['argument'] as String?;
   if (loggingArgument != null) jvm.add(substitute(loggingArgument, variables));
+  jvm.addAll(parseCustomJavaArguments(customJavaArgumentsText(config)));
   final legacy = forge['minecraftArguments'] ?? vanilla['minecraftArguments'];
   if (forge['minecraftArguments'] != null || vanilla['arguments'] == null) {
     if (legacy is! String) throw const FormatException('缺少游戏启动参数');

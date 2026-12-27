@@ -118,7 +118,6 @@ class PlayPageState extends State<PlayPage> {
         ? gameConfig[4]
         : null;
     if (!mounted || _session.stopRequested) return;
-    LogUtil.log(gameConfig.toString(), level: 'INFO');
     LogUtil.log(type.toString(), level: 'INFO');
     _session.loader = type ?? '';
     _session.name = selectedGame ?? '';

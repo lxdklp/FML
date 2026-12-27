@@ -2,6 +2,7 @@ import 'launch_session.dart';
 
 import 'dart:io';
 
+import 'package:fml/function/java/custom_java_arguments.dart';
 import 'package:fml/function/java/java_launch_check.dart';
 import 'package:fml/function/config/app_config.dart';
 
@@ -394,7 +395,12 @@ Future<void> neoforgeLauncher({
       }
     }
   }
-  final args = [...jvmArgs, mainClass, ...gameArgs];
+  final args = [
+    ...jvmArgs,
+    ...parseCustomJavaArguments(customJavaArgumentsText(cfg)),
+    mainClass,
+    ...gameArgs,
+  ];
   LogUtil.log('使用的Java: $java', level: 'INFO');
   await session.run(
     executable: java,
