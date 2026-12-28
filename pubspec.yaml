@@ -1,7 +1,7 @@
 name: fml
 description: "Flutter Minecraft Launcher"
 publish_to: 'none'
-version: 1.10.0+13
+version: 1.11.0+14
 
 environment:
   sdk: ^3.13.3
